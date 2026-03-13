@@ -1,0 +1,7 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "retriever_agent": "./rag/retriever/retrieval_graph.py:retrieval_graph_builder"
+  },
+  "env": ".env"
+}
