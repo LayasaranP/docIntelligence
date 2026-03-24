@@ -31,14 +31,18 @@ def create_api_key(payload: APIKeyRequest):
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="User ID is must"
             )
-    
-        user_api_key_data = apikey_collection.find_one({"user_id": user_id})
+        
+        existing_key = apikey_collection.find_one({ 
+                    "user_id": user_id,
+                    "apikey_name": api_key_name
+                })
 
-        if user_api_key_data["apikey_name"] == api_key_name:
-            raise HTTPException (
+        if existing_key is not None:
+            raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="API key name already exists. Give a unique name"
             )
+                
 
         key = generate_api_key(api_key_name, payload.user_id, payload.expire_at)
 
