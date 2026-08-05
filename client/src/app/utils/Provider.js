@@ -5,15 +5,18 @@ import {
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/react-query';
+import { ThemeProvider } from "./ThemeContext";
 
 const Provider = ({children}) => {
 
     const [queryClient] = useState( () => new QueryClient() );
 
     return (
-    <QueryClientProvider client={queryClient}>
-       {children}
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+         {children}
+      </QueryClientProvider>
+    </ThemeProvider>
   ) 
 }
 
