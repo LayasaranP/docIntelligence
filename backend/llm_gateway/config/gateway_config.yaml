@@ -1,0 +1,269 @@
+# ─────────────────────────────────────────────────────────────────────
+# LLM Gateway — Example Configuration
+# ─────────────────────────────────────────────────────────────────────
+# Environment variables can be interpolated with ${VAR} or ${VAR:-default}
+# ─────────────────────────────────────────────────────────────────────
+
+# ── Infrastructure ────────────────────────────────────────────────────
+upstash_redis_url: "${UPSTASH_REDIS_REST_URL}"
+upstash_redis_token: "${UPSTASH_REDIS_REST_TOKEN}"
+
+# ── Rate Limiting ─────────────────────────────────────────────────────
+rate_limit:
+  enabled: true
+  prefix: "gw:rl"
+  organization:
+    rpm:
+      max_requests: 1000
+      window_seconds: 60
+    tpm:
+      capacity: 1000000
+      refill_rate: 1000000
+      refill_interval_seconds: 60
+  tenant:
+    rpm:
+      max_requests: 200
+      window_seconds: 60
+    tpm:
+      capacity: 200000
+      refill_rate: 200000
+      refill_interval_seconds: 60
+  api_key:
+    rpm:
+      max_requests: 60
+      window_seconds: 60
+    tpm:
+      capacity: 50000
+      refill_rate: 50000
+      refill_interval_seconds: 60
+
+# ── Budget ────────────────────────────────────────────────────────────
+budget:
+  enabled: true
+  daily_limit_usd: 50.0
+  monthly_limit_usd: 1000.0
+  prefix: "gw:budget"
+  estimation_buffer_pct: 0.1
+
+# ── Circuit Breaker ───────────────────────────────────────────────────
+circuit_breaker:
+  enabled: true
+  failure_threshold_pct: 50.0
+  min_samples: 10
+  rolling_window_seconds: 30.0
+  reset_timeout_seconds: 30.0
+  consecutive_429_threshold: 10
+  prefix: "gw:cb"
+
+# ── Retry Policy ──────────────────────────────────────────────────────
+retry:
+  enabled: true
+  max_retries: 3
+  base_delay_seconds: 0.5
+  max_delay_seconds: 30.0
+  jitter: "full"
+  retryable_status_codes: [408, 429, 500, 502, 503, 504]
+  retry_non_idempotent: false
+
+# ── Fallback Chains ───────────────────────────────────────────────────
+fallback_chains:
+  default:
+    targets:
+      - provider: "google"
+        model: "gemini-2.5-flash"
+        max_context_tokens: 1048576
+      - provider: "groq"
+        model: "qwen/qwen3.6-27b"
+        max_context_tokens: 131072
+    context_degradation:
+      strategies:
+        - truncate
+        - model_downgrade
+    respect_circuit_state: true
+    respect_rate_limits: true
+    respect_cost_constraints: true
+
+  high_quality:
+    targets:
+      - provider: "google"
+        model: "gemini-2.5-flash"
+        max_context_tokens: 1048576
+      - provider: "groq"
+        model: "llama-3.3-70b-versatile"
+        max_context_tokens: 131072
+    context_degradation:
+      strategies:
+        - truncate
+    respect_circuit_state: true
+    respect_rate_limits: true
+    respect_cost_constraints: false
+
+# ── PII Redaction ─────────────────────────────────────────────────────
+pii:
+  enabled: true
+  use_ner: false
+  builtin_patterns: true
+  custom_patterns: []
+  rehydration_ttl_seconds: 300
+  encryption_key: "${PII_ENCRYPTION_KEY:-}"
+  prefix: "gw:pii"
+
+# ── Guardrails ────────────────────────────────────────────────────────
+guardrails:
+  enabled: true
+  fail_mode: "fail_closed"
+  input_guardrails:
+    - name: "prompt_injection"
+      enabled: true
+      config: {}
+    - name: "secret_detector"
+      enabled: true
+      config: {}
+  output_guardrails:
+    - name: "content_moderator"
+      enabled: true
+      config: {}
+    - name: "secret_detector"
+      enabled: true
+      config: {}
+  streaming_guardrails:
+    - name: "content_moderator"
+      enabled: true
+      config: {}
+  streaming_inspection_interval_chars: 500
+  streaming_max_buffer_chars: 50000
+
+# ── LangSmith ────────────────────────────────────────────────────────
+langsmith:
+  enabled: true
+  api_key: "${LANGSMITH_API_KEY:-}"
+  project: "llm-gateway"
+  endpoint: "https://api.smith.langchain.com"
+  sampling_rate: 1.0
+  capture_prompts: true
+  capture_responses: true
+  redact_pii_in_traces: true
+  max_string_length: 10000
+
+# ── Telemetry Sink ────────────────────────────────────────────────────
+telemetry:
+  enabled: true
+  sink_type: "console"
+  batch_size: 50
+  flush_interval_seconds: 5.0
+  max_queue_size: 10000
+  max_retries: 3
+  overload_policy: "drop_newest"
+  sampling_rate: 1.0
+  # QStash settings (used when sink_type: "qstash")
+  qstash_token: "${QSTASH_TOKEN:-}"
+  qstash_destination_url: "${QSTASH_DESTINATION_URL:-}"
+  # Redis Streams settings (used when sink_type: "redis_stream")
+  redis_stream_name: "gw:telemetry:stream"
+  redis_stream_maxlen: 100000
+
+# ── Pricing Matrix ───────────────────────────────────────────────────
+pricing:
+  entries:
+    # Google Gemini 2.5 Flash
+    - provider: "google"
+      model: "gemini-2.5-flash"
+      input_price_per_1m: 0.15
+      output_price_per_1m: 0.60
+      cached_input_price_per_1m: 0.0375
+      currency: "USD"
+      version: 1
+    # Groq Qwen
+    - provider: "groq"
+      model: "qwen/qwen3.6-27b"
+      input_price_per_1m: 0.10
+      output_price_per_1m: 0.30
+      cached_input_price_per_1m: 0.0
+      currency: "USD"
+      version: 1
+    # Groq Llama 70B
+    - provider: "groq"
+      model: "llama-3.3-70b-versatile"
+      input_price_per_1m: 0.59
+      output_price_per_1m: 0.79
+      cached_input_price_per_1m: 0.0
+      currency: "USD"
+      version: 1
+
+# ── Middleware Enablement (global defaults) ───────────────────────────
+middleware:
+  rate_limit: true
+  budget_governor: true
+  pii_redaction: true
+  input_guardrails: true
+  output_guardrails: true
+  semantic_cache: true
+  circuit_breaker: true
+  retries: true
+  fallback_routing: true
+  streaming_interceptor: true
+  langsmith_observability: true
+  telemetry: true
+
+# ── Tenant Overrides ──────────────────────────────────────────────────
+tenants:
+  premium_tenant:
+    tenant_id: "premium_tenant"
+    org_id: "acme_corp"
+    rate_limit:
+      rpm:
+        max_requests: 500
+        window_seconds: 60
+      tpm:
+        capacity: 500000
+        refill_rate: 500000
+        refill_interval_seconds: 60
+    budget:
+      enabled: true
+      daily_limit_usd: 200.0
+      monthly_limit_usd: 5000.0
+      prefix: "gw:budget"
+      estimation_buffer_pct: 0.1
+    middleware:
+      rate_limit: true
+      budget_governor: true
+      pii_redaction: true
+      input_guardrails: true
+      output_guardrails: true
+      semantic_cache: true
+      circuit_breaker: true
+      retries: true
+      fallback_routing: true
+      streaming_interceptor: true
+      langsmith_observability: true
+      telemetry: true
+
+  free_tier_tenant:
+    tenant_id: "free_tier_tenant"
+    rate_limit:
+      rpm:
+        max_requests: 10
+        window_seconds: 60
+      tpm:
+        capacity: 10000
+        refill_rate: 10000
+        refill_interval_seconds: 60
+    budget:
+      enabled: true
+      daily_limit_usd: 1.0
+      monthly_limit_usd: 10.0
+      prefix: "gw:budget"
+      estimation_buffer_pct: 0.2
+    middleware:
+      rate_limit: true
+      budget_governor: true
+      pii_redaction: false
+      input_guardrails: true
+      output_guardrails: true
+      semantic_cache: true
+      circuit_breaker: true
+      retries: true
+      fallback_routing: false
+      streaming_interceptor: true
+      langsmith_observability: false
+      telemetry: true

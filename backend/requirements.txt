@@ -6,3 +6,6 @@ groq>=0.9.0,<1.0.0
 pymupdf>=1.24.0,<2.0.0
 boto3>=1.34.0,<2.0.0
 python-dotenv=1.2.2
+upstash-redis>=1.0.0,<2.0.0
+upstash-ratelimit>=1.0.0,<2.0.0
+qstash>=3.4.0,<4.0.0

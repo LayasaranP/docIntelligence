@@ -1,6 +1,6 @@
-from services.document.parser_service import extract_text_from_pdf
+# from services.document.parser_service import extract_text_from_pdf
 
-text, doc = extract_text_from_pdf("uploads\\1706.03762v7.pdf")
+# text, doc = extract_text_from_pdf("uploads\\1706.03762v7.pdf")
 # print(text)
 
 # from services.rag.chunking_service import chunking
@@ -11,7 +11,7 @@ text, doc = extract_text_from_pdf("uploads\\1706.03762v7.pdf")
 # # print("Chunks: ", chunks)
 # # print("Image Chunks: ", image_chunks)
 
-from services.rag.embedding_service import embed_text, embed_image
+# from services.rag.embedding_service import embed_text, embed_image
 
 # embedded_chunks = embed_text(chunks[0]["content"])
 # print("Length of Embedded Chunks: ", len(embedded_chunks))
@@ -80,10 +80,89 @@ from services.rag.embedding_service import embed_text, embed_image
 #     print("Final Answer:")
 #     print(final_answer)
 
-from services.rag.chunking_service import chunking
+# from services.rag.chunking_service import chunking
 
-chunks, image_chunks = chunking(text, doc, filename_base="Layasaran Prabhu", image_folder_path="uploads/images")
-print("Length of Chunks: ", len(chunks))
-print("chunks: ", chunks)
+# chunks, image_chunks = chunking(text, doc, filename_base="Layasaran Prabhu", image_folder_path="uploads/images")
+# print("Length of Chunks: ", len(chunks))
+# print("chunks: ", chunks)
 
 # print("Image Chunks: ", image_chunks)
+
+
+import asyncio
+import os
+from dotenv import load_dotenv
+
+load_dotenv()  # Load environment variables from .env file
+
+from llm_gateway.providers.groq import GroqProvider
+
+
+async def main():
+    provider = GroqProvider(
+        api_key=os.environ["groq_api_key"],
+    )
+
+    response = await provider.complete(
+        user_prompt="Explain dependency injection in Python in simple terms.",
+        system_prompt="You are a helpful senior Python developer.",
+        max_tokens=300,
+        temperature=0.6,
+    )
+
+    print(response)
+
+    await provider.close()
+
+# async def main():
+#     provider = GroqProvider(
+#         api_key=os.environ["groq_api_key"],
+#     )
+
+#     async for chunk in provider.stream(
+#         user_prompt="Explain how Python async/await works.",
+#         system_prompt="You are a helpful Python expert.",
+#         max_tokens=500,
+#         temperature=0.6,
+#     ):
+#         print(chunk, end="", flush=True)
+
+#     print()
+
+#     await provider.close()
+
+
+# if __name__ == "__main__":
+#     asyncio.run(main())
+
+# import asyncio
+# import os
+# from llm_gateway.providers.google import GoogleGenAIProvider
+
+# async def main() -> None:
+#     async with GoogleGenAIProvider(
+#         api_key=os.environ["gemini_embedding_api_key"],
+#         model="gemini-2.5-flash",
+#         timeout=60.0,
+#         max_retries=3,
+#     ) as provider:
+
+# #         response = await provider.complete(
+# #             system_prompt="You are a helpful assistant.",
+# #             user_prompt="hi",
+# #             max_tokens=2000,
+# #         )
+
+# #         print(response)
+
+#         print("\n--- STREAM ---")
+
+#         async for chunk in provider.stream(
+#             system_prompt="You are a helpful assistant.",
+#             user_prompt="Explain async generators in Python.",
+#             max_tokens=2000,
+#         ):
+#             print(chunk, end="", flush=True)
+
+
+# asyncio.run(main())
