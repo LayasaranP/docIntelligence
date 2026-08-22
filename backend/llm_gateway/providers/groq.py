@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import random
-from typing import AsyncIterator
+from typing import Any, AsyncIterator
 
 from groq import (
     APIConnectionError,
@@ -16,25 +16,16 @@ from groq.types.chat import ChatCompletion
 
 class GroqProvider:
     """
-    Async Groq API provider with configurable retries and exponential backoff.
+    Async Groq API provider with:
 
-    Features:
-        - Async/non-blocking API calls.
-        - Configurable request timeout.
-        - Configurable retry count.
-        - Exponential backoff with jitter.
-        - Special handling for rate limits.
-        - Handles connection, timeout, and transient API errors.
-        - Supports both complete and streaming responses.
-        - Does not retry a stream after content has been emitted.
-
-    Args:
-        api_key: Groq API key.
-        model: Groq model identifier.
-        timeout: Request timeout in seconds.
-        max_retries: Maximum number of retries after the initial request.
-        base_delay: Initial retry delay in seconds.
-        max_delay: Maximum delay between retries.
+        - Async/non-blocking API calls
+        - Configurable timeout
+        - Configurable retries
+        - Exponential backoff with jitter
+        - Rate-limit handling
+        - Connection/timeout/transient error handling
+        - JSON or normal text completions
+        - Streaming responses
     """
 
     DEFAULT_MODEL = "qwen/qwen3.6-27b"
@@ -61,20 +52,6 @@ class GroqProvider:
         base_delay: float = 1.0,
         max_delay: float = 30.0,
     ) -> None:
-        """
-        Initialize the async Groq provider.
-
-        Args:
-            api_key: Groq API key.
-            model: Model identifier.
-            timeout: Maximum duration of an individual API request.
-            max_retries: Number of retries after the first failed attempt.
-            base_delay: Initial exponential backoff delay.
-            max_delay: Maximum delay between retries.
-
-        Raises:
-            ValueError: If configuration values are invalid.
-        """
         if not api_key or not api_key.strip():
             raise ValueError("api_key must not be empty")
 
@@ -91,7 +68,9 @@ class GroqProvider:
             raise ValueError("base_delay must be >= 0")
 
         if max_delay < base_delay:
-            raise ValueError("max_delay must be >= base_delay")
+            raise ValueError(
+                "max_delay must be >= base_delay"
+            )
 
         self.api_key = api_key
         self.model = model
@@ -100,73 +79,70 @@ class GroqProvider:
         self.base_delay = base_delay
         self.max_delay = max_delay
 
-        # Disable SDK-level retries because this provider manages retries.
+        # Provider manages retries itself.
         self.client = AsyncGroq(
             api_key=api_key,
             timeout=timeout,
             max_retries=0,
         )
 
+    # ------------------------------------------------------------------
+    # VALIDATION
+    # ------------------------------------------------------------------
+
     @staticmethod
     def _validate_completion_params(
         max_tokens: int,
         temperature: float,
     ) -> None:
-        """
-        Validate generation parameters.
-
-        Args:
-            max_tokens: Maximum number of completion tokens.
-            temperature: Sampling temperature.
-
-        Raises:
-            ValueError: If parameters are outside valid ranges.
-        """
         if max_tokens <= 0:
-            raise ValueError("max_tokens must be greater than 0")
+            raise ValueError(
+                "max_tokens must be greater than 0"
+            )
 
         if not 0 <= temperature <= 2:
-            raise ValueError("temperature must be between 0 and 2")
+            raise ValueError(
+                "temperature must be between 0 and 2"
+            )
 
     @staticmethod
     def _validate_prompts(
         user_prompt: str,
         system_prompt: str,
     ) -> None:
-        """
-        Validate input prompts.
-
-        Args:
-            user_prompt: User prompt.
-            system_prompt: System prompt.
-
-        Raises:
-            ValueError: If either prompt is empty.
-        """
         if not user_prompt or not user_prompt.strip():
-            raise ValueError("user_prompt must not be empty")
+            raise ValueError(
+                "user_prompt must not be empty"
+            )
 
         if not system_prompt or not system_prompt.strip():
-            raise ValueError("system_prompt must not be empty")
+            raise ValueError(
+                "system_prompt must not be empty"
+            )
+
+    # ------------------------------------------------------------------
+    # RETRY HANDLING
+    # ------------------------------------------------------------------
 
     @staticmethod
-    def _get_retry_after(exc: RateLimitError) -> float | None:
-        """
-        Extract the server-provided retry delay from a rate-limit error.
-
-        Args:
-            exc: Groq rate-limit exception.
-
-        Returns:
-            Retry delay in seconds, or None if unavailable.
-        """
+    def _get_retry_after(
+        exc: RateLimitError,
+    ) -> float | None:
         try:
-            response = getattr(exc, "response", None)
+            response = getattr(
+                exc,
+                "response",
+                None,
+            )
 
             if response is None:
                 return None
 
-            headers = getattr(response, "headers", None)
+            headers = getattr(
+                response,
+                "headers",
+                None,
+            )
 
             if headers is None:
                 return None
@@ -176,7 +152,10 @@ class GroqProvider:
             if value is None:
                 return None
 
-            return max(0.0, float(value))
+            return max(
+                0.0,
+                float(value),
+            )
 
         except (TypeError, ValueError):
             return None
@@ -186,36 +165,30 @@ class GroqProvider:
         attempt: int,
         retry_after: float | None = None,
     ) -> float:
-        """
-        Calculate exponential backoff with jitter.
-
-        Args:
-            attempt: Zero-based retry attempt.
-            retry_after: Server-provided retry delay.
-
-        Returns:
-            Delay in seconds.
-        """
         if retry_after is not None:
-            return min(retry_after, self.max_delay)
+            return min(
+                retry_after,
+                self.max_delay,
+            )
 
-        exponential = self.base_delay * (2**attempt)
+        exponential = self.base_delay * (
+            2 ** attempt
+        )
 
-        # +/-25% jitter to reduce synchronized retries.
-        jitter = random.uniform(0.75, 1.25)
+        jitter = random.uniform(
+            0.75,
+            1.25,
+        )
 
-        return min(exponential * jitter, self.max_delay)
+        return min(
+            exponential * jitter,
+            self.max_delay,
+        )
 
-    def _is_retryable_error(self, exc: Exception) -> bool:
-        """
-        Determine whether an exception should be retried.
-
-        Args:
-            exc: Exception raised by the Groq SDK.
-
-        Returns:
-            True when the error is considered transient.
-        """
+    def _is_retryable_error(
+        self,
+        exc: Exception,
+    ) -> bool:
         if isinstance(
             exc,
             (
@@ -226,10 +199,24 @@ class GroqProvider:
         ):
             return True
 
-        if isinstance(exc, APIStatusError):
-            status_code = getattr(exc, "status_code", None)
-            return status_code in self.RETRYABLE_STATUS_CODES
+        if isinstance(
+            exc,
+            APIStatusError,
+        ):
+            status_code = getattr(
+                exc,
+                "status_code",
+                None,
+            )
 
+            return (
+                status_code
+                in self.RETRYABLE_STATUS_CODES
+            )
+
+        # Important:
+        # 400-level validation errors such as
+        # json_validate_failed are NOT retried.
         return False
 
     async def _wait_before_retry(
@@ -237,18 +224,15 @@ class GroqProvider:
         attempt: int,
         exc: Exception,
     ) -> None:
-        """
-        Wait asynchronously before retrying a failed request.
+        retry_after = None
 
-        Args:
-            attempt: Zero-based retry attempt.
-            exc: Exception that caused the retry.
-        """
-        retry_after = (
-            self._get_retry_after(exc)
-            if isinstance(exc, RateLimitError)
-            else None
-        )
+        if isinstance(
+            exc,
+            RateLimitError,
+        ):
+            retry_after = self._get_retry_after(
+                exc
+            )
 
         delay = self._backoff_delay(
             attempt=attempt,
@@ -257,28 +241,30 @@ class GroqProvider:
 
         await asyncio.sleep(delay)
 
+    # ------------------------------------------------------------------
+    # COMPLETION
+    # ------------------------------------------------------------------
+
     async def _create_completion(
         self,
+        model: str,
         user_prompt: str,
         system_prompt: str,
         max_tokens: int,
         temperature: float,
+        response_format: dict[str, Any] | None = None,
     ) -> ChatCompletion:
         """
-        Execute a non-streaming completion with async retries.
+        Create a completion.
 
-        Args:
-            user_prompt: User prompt.
-            system_prompt: System instructions.
-            max_tokens: Maximum completion tokens.
-            temperature: Sampling temperature.
+        response_format:
+            None
+                -> normal text response
 
-        Returns:
-            Groq chat completion.
-
-        Raises:
-            Exception: The final Groq/API exception after retries.
+            {"type": "json_object"}
+                -> JSON object response
         """
+
         messages = [
             {
                 "role": "system",
@@ -290,24 +276,50 @@ class GroqProvider:
             },
         ]
 
-        for attempt in range(self.max_retries + 1):
+        for attempt in range(
+            self.max_retries + 1
+        ):
             try:
-                return await self.client.chat.completions.create(
-                    model=self.model,
-                    messages=messages,
-                    temperature=temperature,
-                    max_completion_tokens=max_tokens,
-                    top_p=self.DEFAULT_TOP_P,
-                    reasoning_effort="default",
-                    stream=False,
+                request_kwargs: dict[str, Any] = {
+                    "model": model,
+                    "messages": messages,
+                    "temperature": temperature,
+                    "max_completion_tokens": max_tokens,
+                    "top_p": self.DEFAULT_TOP_P,
+                    "reasoning_effort": "none",
+                    "reasoning_format": "hidden",
+                    "stream": False,
+                }
+
+                # IMPORTANT:
+                # Only enable JSON mode when explicitly requested.
+                #
+                # This allows the same provider to support:
+                #
+                # Orchestrator       -> JSON
+                # Correctness Agent  -> JSON
+                # Synthesizer        -> normal text
+                #
+                if response_format is not None:
+                    request_kwargs["response_format"] = (
+                        response_format
+                    )
+
+                return await (
+                    self.client
+                    .chat
+                    .completions
+                    .create(
+                        **request_kwargs
+                    )
                 )
 
             except Exception as exc:
-                # Do not retry errors that are not transient.
-                if not self._is_retryable_error(exc):
+                if not self._is_retryable_error(
+                    exc
+                ):
                     raise
 
-                # Nothing left to retry.
                 if attempt >= self.max_retries:
                     raise
 
@@ -316,88 +328,100 @@ class GroqProvider:
                     exc=exc,
                 )
 
-        raise RuntimeError("Unexpected retry loop termination")
+        raise RuntimeError(
+            "Unexpected retry loop termination"
+        )
 
     async def complete(
         self,
+        model: str | None,
         user_prompt: str,
         system_prompt: str,
         max_tokens: int = DEFAULT_MAX_TOKENS,
         temperature: float = DEFAULT_TEMPERATURE,
+        response_format: dict[str, Any] | None = None,
     ) -> str:
         """
-        Generate a complete response asynchronously.
+        Generate a non-streaming response.
 
-        Args:
-            user_prompt: User prompt.
-            system_prompt: System instructions.
-            max_tokens: Maximum completion tokens.
-            temperature: Sampling temperature from 0 to 2.
+        By default, the response is normal text.
 
-        Returns:
-            Complete generated response.
+        For JSON agents:
 
-        Raises:
-            ValueError: For invalid input parameters.
-            APIConnectionError: If the API cannot be reached.
-            APITimeoutError: If the request times out.
-            RateLimitError: If the rate limit remains exceeded.
-            APIStatusError: For non-retryable API errors.
-            RuntimeError: If Groq returns no usable content.
+            response_format={
+                "type": "json_object"
+            }
+
+        For normal text agents:
+
+            response_format=None
         """
-        self._validate_prompts(user_prompt, system_prompt)
-        self._validate_completion_params(max_tokens, temperature)
 
-        completion = await self._create_completion(
+        self._validate_prompts(
             user_prompt=user_prompt,
             system_prompt=system_prompt,
+        )
+
+        self._validate_completion_params(
             max_tokens=max_tokens,
             temperature=temperature,
         )
 
-        if not completion.choices:
-            raise RuntimeError("Groq returned no completion choices")
+        completion = await self._create_completion(
+            model=model or self.model,
+            user_prompt=user_prompt,
+            system_prompt=system_prompt,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            response_format=response_format,
+        )
 
-        content = completion.choices[0].message.content
+        if not completion.choices:
+            raise RuntimeError(
+                "Groq returned no completion choices"
+            )
+
+        content = (
+            completion
+            .choices[0]
+            .message
+            .content
+        )
 
         if not content:
-            raise RuntimeError("Groq returned an empty response")
+            raise RuntimeError(
+                "Groq returned an empty response"
+            )
 
-        return content
+        return content.strip()
+
+    # ------------------------------------------------------------------
+    # STREAMING
+    # ------------------------------------------------------------------
 
     async def stream(
         self,
         user_prompt: str,
         system_prompt: str,
+        model: str | None = None,
         max_tokens: int = DEFAULT_MAX_TOKENS,
         temperature: float = DEFAULT_TEMPERATURE,
     ) -> AsyncIterator[str]:
         """
-        Stream a response asynchronously.
+        Stream a normal text response.
 
-        Retries are only performed if the stream fails before any
-        content has been emitted. Once content has been emitted,
-        the request is not replayed because doing so could duplicate
-        output.
-
-        Args:
-            user_prompt: User prompt.
-            system_prompt: System instructions.
-            max_tokens: Maximum completion tokens.
-            temperature: Sampling temperature from 0 to 2.
-
-        Yields:
-            Text chunks as they are received.
-
-        Raises:
-            ValueError: For invalid input parameters.
-            APIConnectionError: If the API cannot be reached.
-            APITimeoutError: If the request times out.
-            RateLimitError: If the rate limit remains exceeded.
-            APIStatusError: For non-retryable API errors.
+        JSON response format is intentionally not used here.
         """
-        self._validate_prompts(user_prompt, system_prompt)
-        self._validate_completion_params(max_tokens, temperature)
+
+        self._validate_prompts(
+            user_prompt=user_prompt,
+            system_prompt=system_prompt,
+        )
+
+        self._validate_completion_params(
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
 
         messages = [
             {
@@ -410,26 +434,38 @@ class GroqProvider:
             },
         ]
 
-        for attempt in range(self.max_retries + 1):
+        for attempt in range(
+            self.max_retries + 1
+        ):
             emitted_content = False
 
             try:
-                completion = await self.client.chat.completions.create(
-                    model=self.model,
-                    messages=messages,
-                    temperature=temperature,
-                    max_completion_tokens=max_tokens,
-                    top_p=self.DEFAULT_TOP_P,
-                    reasoning_effort="default",
-                    stream=True,
-                    stop=None,
+                completion = await (
+                    self.client
+                    .chat
+                    .completions
+                    .create(
+                        model=model or self.model,
+                        messages=messages,
+                        temperature=temperature,
+                        max_completion_tokens=max_tokens,
+                        top_p=self.DEFAULT_TOP_P,
+                        reasoning_effort="none",
+                        reasoning_format="hidden",
+                        stream=True,
+                    )
                 )
 
                 async for chunk in completion:
                     if not chunk.choices:
                         continue
 
-                    content = chunk.choices[0].delta.content
+                    content = (
+                        chunk
+                        .choices[0]
+                        .delta
+                        .content
+                    )
 
                     if content:
                         emitted_content = True
@@ -442,7 +478,9 @@ class GroqProvider:
                 if emitted_content:
                     raise
 
-                if not self._is_retryable_error(exc):
+                if not self._is_retryable_error(
+                    exc
+                ):
                     raise
 
                 if attempt >= self.max_retries:
@@ -453,18 +491,16 @@ class GroqProvider:
                     exc=exc,
                 )
 
-    async def close(self) -> None:
-        """
-        Close the underlying HTTP client.
+    # ------------------------------------------------------------------
+    # RESOURCE MANAGEMENT
+    # ------------------------------------------------------------------
 
-        Call this when the provider is no longer needed.
-        """
+    async def close(self) -> None:
         await self.client.close()
 
-    async def __aenter__(self) -> "GroqProvider":
-        """
-        Enter async context manager.
-        """
+    async def __aenter__(
+        self,
+    ) -> "GroqProvider":
         return self
 
     async def __aexit__(
@@ -473,7 +509,4 @@ class GroqProvider:
         exc_value,
         traceback,
     ) -> None:
-        """
-        Close the provider when leaving the async context manager.
-        """
         await self.close()

@@ -101,7 +101,7 @@ def store_chunks(
             client.upsert(
                 collection_name=collection_name,
                 points=batch,
-                wait=True,  # Blocks until write is confirmed
+                wait=True, 
             )
 
         return f"✓ Stored {total_points} chunks"

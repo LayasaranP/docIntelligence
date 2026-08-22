@@ -1,0 +1,28 @@
+# Git and CI/CD
+.git
+.gitignore
+.github
+
+# Virtual Environments & Python cache
+.venv
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local sensitive files & logs
+.env
+.env.*
+*.log
+app.log
+
+# Temporary and local data directories
+temp/
+uploads/
+.DS_Store
+Thumbs.db
